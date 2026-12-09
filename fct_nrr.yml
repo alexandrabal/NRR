@@ -1,0 +1,45 @@
+version: 2
+
+models:
+  - name: fct_nrr
+    description: >
+      Certified Net Revenue Retention, year over year. Owner: CFO.
+      One row per closed month: each month end is compared with the same month end
+      one year earlier (e.g. 2026-09-30 vs 2025-09-30). Dashboards filter on month_end.
+      NRR for a reporting quarter is the row for the quarter's last month
+      (reporting_quarter 'Q3 2026' = month_end 2026-09-30). Assumes fiscal is calendar year
+      NRR = latest MRR / base MRR, for customers who were paying in the base month.
+      New logos, reactivations and free-plan customers in the base month are excluded.
+      MRR is summed per customer, so moving between motions is not churn.
+      Churn and downgrades to free count as $0. USD at month-end rates.
+    columns:
+      - name: month_end
+        description: The month being reported. Filter on this.
+        data_tests:
+          - unique
+          - not_null
+
+      - name: reporting_quarter
+        description: The quarter whose NRR this row reports, e.g. 'Q3 2026' (Q3 = Jul-Sep).
+        data_tests:
+          - not_null
+
+      - name: base_month_end
+        description: The same month end one year earlier, which month_end is compared with.
+        data_tests:
+          - not_null
+
+      - name: base_mrr
+        description: MRR of the customers paying in the base month, USD.
+        data_tests:
+          - not_null
+
+      - name: latest_mrr
+        description: MRR of the same customers at month_end, USD. Churned customers count as 0.
+        data_tests:
+          - not_null
+
+      - name: nrr_pct
+        description: NRR in percent (106.8 = 106.8%). Equals 100 * latest_mrr / base_mrr.
+        data_tests:
+          - not_null
