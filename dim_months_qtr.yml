@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: dim_months_qtr
+    description: >
+      One row per month end, with its calendar quarter. Join on month_end.
+      Q1 = Jan-Mar, Q2 = Apr-Jun, Q3 = Jul-Sep, Q4 = Oct-Dec.
+    columns:
+      - name: month_end
+        description: Last day of the month. Join key.
+        data_tests:
+          - unique
+          - not_null
+
+      - name: quarter_label
+        description: Quarter and year, e.g. 'Q3 2026' (Q3 = July - September).
+        data_tests:
+          - not_null
