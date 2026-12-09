@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: stg_mrr_monthly
+    description: >
+      Staging view over analytics.mrr_monthly: same rows, columns cast to fixed types.
+      One row per customer, month_end and motion. No business logic.
+      Data tests live on the source (sources.yml).
+    columns:
+      - name: customer_id
+        description: Customer ID, the same across both motions.
+      - name: month_end
+        description: Last day of the month.
+      - name: motion
+        description: self_service or enterprise.
+      - name: mrr_usd
+        description: MRR in USD at month end. 0 = free plan.
