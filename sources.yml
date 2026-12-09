@@ -1,0 +1,36 @@
+version: 2
+
+sources:
+  - name: analytics
+    schema: analytics
+    tables:
+      - name: mrr_monthly
+        description: >
+          Monthly recurring revenue at each month end, built nightly outside dbt.
+          One row per customer, month_end and motion. The current month is partial.
+        columns:
+          - name: customer_id
+            description: >
+              Varchar. One ID per customer, the same in billing and the CRM, so a customer
+              moving between motions keeps their ID. If IDs change (merger, account restructure),
+              map old IDs to the surviving one first, or the old ID shows up as churn.
+            data_tests:
+              - not_null
+
+          - name: month_end
+            description: Date. Last day of the month.
+            data_tests:
+              - not_null
+
+          - name: motion
+            description: Varchar. self_service (billing) or enterprise (CRM).
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ['self_service', 'enterprise']
+
+          - name: mrr_usd
+            description: Number. MRR in USD at month end. 0 = free plan.
+            data_tests:
+              - not_null
