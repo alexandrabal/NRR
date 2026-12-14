@@ -1,0 +1,72 @@
+-- Customer movements between two month ends (Snowflake).
+-- One row per customer: start MRR, end MRR, movement type, and whether it counts in NRR.
+-- Change the two dates to compare another period.
+
+with dates as (
+    select '2025-09-30'::date as start_date,
+           '2026-09-30'::date as end_date
+),
+
+customer_month as (                          -- one row per customer per month, split by motion
+    select
+        customer_id,
+        month_end,
+        sum(mrr_usd)                                     as mrr,
+        sum(iff(motion = 'self_service', mrr_usd, 0))    as ss_mrr,
+        sum(iff(motion = 'enterprise',   mrr_usd, 0))    as ent_mrr
+    from analytics.mrr_monthly
+    group by customer_id, month_end
+),
+
+start_month as (
+    select c.* from customer_month c join dates d on c.month_end = d.start_date
+),
+
+end_month as (
+    select c.* from customer_month c join dates d on c.month_end = d.end_date
+),
+
+paid_before_start as (                       -- needed to spot reactivations
+    select distinct c.customer_id
+    from customer_month c join dates d on c.month_end < d.start_date
+    where c.mrr > 0
+),
+
+all_customers as (
+    select customer_id from start_month
+    union
+    select customer_id from end_month
+)
+
+select
+    a.customer_id,
+    coalesce(s.mrr, 0)                                   as start_mrr,
+    coalesce(e.mrr, 0)                                   as end_mrr,
+    coalesce(e.mrr, 0) - coalesce(s.mrr, 0)              as change_mrr,
+    case
+        -- in the NRR base: paying at the start
+        when coalesce(s.mrr, 0) > 0 then
+            case
+                when e.customer_id is null                         then 'churn'
+                when e.mrr = 0                                     then 'downgrade to free'
+                when (s.ss_mrr = 0 or s.ent_mrr = 0)
+                 and e.ss_mrr > 0 and e.ent_mrr > 0                then 'cross-sell'        -- added a second motion
+                when (s.ss_mrr > 0 and e.ss_mrr = 0 and e.ent_mrr > 0)
+                  or (s.ent_mrr > 0 and e.ent_mrr = 0 and e.ss_mrr > 0)
+                                                                   then 'motion switch'     -- moved, e.g. C-3
+                when e.mrr > s.mrr                                 then 'expansion'
+                when e.mrr < s.mrr                                 then 'contraction'
+                else                                                    'retained (flat)'
+            end
+        -- not in the NRR base: new revenue
+        when s.customer_id is not null                             then 'conversion (free -> paid)'
+        when p.customer_id is not null                             then 'reactivation'
+        else                                                            'new logo'
+    end                                                  as movement,
+    iff(coalesce(s.mrr, 0) > 0, 'yes', 'no')             as in_nrr
+from all_customers a
+left join start_month       s on s.customer_id = a.customer_id
+left join end_month         e on e.customer_id = a.customer_id
+left join paid_before_start p on p.customer_id = a.customer_id
+where coalesce(s.mrr, 0) > 0 or coalesce(e.mrr, 0) > 0     -- skip free at both dates
+order by in_nrr desc, movement, a.customer_id;
