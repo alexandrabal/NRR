@@ -1,0 +1,6 @@
+select customer_id, month_end, motion, count(*)
+from analytics.mrr_monthly
+where month_end in ('2025-09-30', '2026-09-30',     -- dashboard
+                    '2025-10-31', '2026-10-31')     -- assistant
+group by 1, 2, 3
+having count(*) > 1;      -- no rows = no duplicates
