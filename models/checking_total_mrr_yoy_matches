@@ -1,0 +1,42 @@
+with base as (
+    select customer_id, sum(mrr_usd) as mrr_usd          -- sum per customer, motion removed
+    from analytics.mrr_monthly
+    where month_end = '2025-09-30'
+    group by customer_id
+    having sum(mrr_usd) > 0                              -- paying customers only
+),
+
+latest as (
+    select customer_id, sum(mrr_usd) as mrr_usd          -- sum per customer, motion removed
+    from analytics.mrr_monthly
+    where month_end = '2026-09-30'
+    group by customer_id
+),
+
+totals as (                                              -- plain totals straight from the table
+    select
+        sum(iff(month_end = '2025-09-30', mrr_usd, 0)) as total_mrr_sep_2025,
+        sum(iff(month_end = '2026-09-30', mrr_usd, 0)) as total_mrr_sep_2026
+    from analytics.mrr_monthly
+    where month_end in ('2025-09-30', '2026-09-30')
+),
+
+nrr as (                                                 -- your NRR query, split into its two sums
+    select
+        sum(b.mrr_usd)                as base_mrr,
+        sum(coalesce(l.mrr_usd, 0))   as retained_mrr    -- churned customers show 0
+    from base b
+    left join latest l on l.customer_id = b.customer_id  -- motion removed from the join
+)
+
+select
+    t.total_mrr_sep_2025,
+    n.base_mrr,                                          -- should equal total_mrr_sep_2025
+    t.total_mrr_sep_2026,
+    n.retained_mrr,                                      -- should be <= total_mrr_sep_2026
+    t.total_mrr_sep_2026 - n.retained_mrr   as not_in_nrr,   -- new logos + reactivations
+    round(100 * n.retained_mrr / nullif(n.base_mrr, 0), 1) as nrr_pct,
+    iff(t.total_mrr_sep_2025 = n.base_mrr
+        and n.retained_mrr <= t.total_mrr_sep_2026, 'PASS', 'FAIL') as check_result
+from totals t
+cross join nrr n;
